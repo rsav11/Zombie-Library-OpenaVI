@@ -98,8 +98,8 @@ public sealed class Gta6ContentPackTests : IDisposable
     {
         Assert.Throws<InvalidDataException>(() => Gta6ObjectPack.List(Raw("empty.o6prop", new Gta6ObjectPack())));
         Assert.Throws<InvalidDataException>(() => Gta6WeaponPack.List(Raw("empty.o6weapon", new Gta6WeaponPack())));
-        Assert.Contains("newer ZombieLibrary", Assert.Throws<NotSupportedException>(() => Gta6ObjectPack.List(Raw("new.o6prop", new Gta6ObjectPack { Format = 9, Objects = [Prop("a")] }))).Message);
-        Assert.Contains("newer ZombieLibrary", Assert.Throws<NotSupportedException>(() => Gta6WeaponPack.List(Raw("new.o6weapon", new Gta6WeaponPack { Format = 9, Weapons = [Weapon()] }))).Message);
+        Assert.Contains("newer Zombie library", Assert.Throws<NotSupportedException>(() => Gta6ObjectPack.List(Raw("new.o6prop", new Gta6ObjectPack { Format = 9, Objects = [Prop("a")] }))).Message);
+        Assert.Contains("newer Zombie library", Assert.Throws<NotSupportedException>(() => Gta6WeaponPack.List(Raw("new.o6weapon", new Gta6WeaponPack { Format = 9, Weapons = [Weapon()] }))).Message);
         using (var zip = ZipFile.Open(FileIn("other.o6prop"), ZipArchiveMode.Create))
             zip.CreateEntry("readme.txt");
         Assert.Contains("not a prop pack", Assert.Throws<InvalidDataException>(() => Gta6ObjectPack.List(FileIn("other.o6prop"))).Message);

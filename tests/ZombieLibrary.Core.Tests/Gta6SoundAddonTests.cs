@@ -33,7 +33,7 @@ public class Gta6SoundAddonTests
         Assert.Equal(Convert.FromHexString("7D554D7E461EB3D746930A13177A41205A7190F0ADBBC513D9A6D49E94BFB955"), data);
         Xxtea.Decrypt(data, CommonKey);
         Assert.Equal(words, data);
-        byte[] pair = "ZombieLibrary!"u8.ToArray();
+        byte[] pair = "OpenSix!"u8.ToArray();
         Xxtea.Encrypt(pair, CommonKey);
         Assert.Equal(Convert.FromHexString("056B46C4BD7A8187"), pair);
     }
