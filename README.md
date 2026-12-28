@@ -1,6 +1,3 @@
-> **Zombie library. Credits: D2 X Rs.**
-> A modified version (28 December 2026) of [OpenSix](https://github.com/mybugga/OpenSix) 0.9.0 by mybugga and contributors, renamed and re-credited. Licensed under GPL-3.0.
-
 <p align="center">
   <img src="src/ZombieLibrary.App/Assets/Logo.png" alt="Zombie library" width="420">
 </p>
@@ -12,12 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://zombielibrary.org"><b>zombielibrary.org</b></a>: pictures, films and the download
-</p>
-
-<p align="center">
-  <a href="https://github.com/mybugga/OpenSix/actions/workflows/build.yml"><img src="https://github.com/mybugga/OpenSix/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="https://github.com/mybugga/OpenSix/releases/latest"><img src="https://img.shields.io/github/v/release/mybugga/OpenSix?include_prereleases&label=download" alt="Download"></a>
+  <a href="https://github.com/rsav11/Zombie-Library-OpenaVI/actions/workflows/build.yml"><img src="https://github.com/rsav11/Zombie-Library-OpenaVI/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/rsav11/Zombie-Library-OpenaVI/releases/latest"><img src="https://img.shields.io/github/v/release/rsav11/Zombie-Library-OpenaVI?include_prereleases&label=download" alt="Download"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 licence"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D6" alt="Windows x64">
   <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
@@ -256,8 +249,8 @@ The [feature checklist](docs/FEATURES.md) lists, item by item, what is done and 
 
 ## Download
 
-Every push to `main` is built by [GitHub Actions](https://github.com/mybugga/OpenSix/actions/workflows/build.yml).
-Tagged versions are published on the [Releases](https://github.com/mybugga/OpenSix/releases) page as a setup and a zip. The game
+Every push to `main` is built by [GitHub Actions](https://github.com/rsav11/Zombie-Library-OpenaVI/actions/workflows/build.yml).
+Tagged versions are published on the [Releases](https://github.com/rsav11/Zombie-Library-OpenaVI/releases) page as a setup and a zip. The game
 loaders are also there on their own: `ZombieLibrary-ASI-Loader-GTAV-<version>.zip` (GTA V) and
 `ZombieLibrary-GTA6-Mod-Loader-<version>.zip` (GTA VI through larp: mods folder, ASI plugins, addon peds and
 vehicles).
@@ -350,6 +343,8 @@ versions were released under the MIT licence. Third-party code and libraries kee
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Credits
+
+**Credits: D2 X Rs.** Modified on 28 December 2026 from Zombie Library OpenVi by D2 And Rs and contributors (GPL-3.0).
 
 Zombie library builds on the work of others: [forge9](https://github.com/nineforge0/forge9) (RPF9 reading),
 [bcdec](https://github.com/iOrange/bcdec) (block texture decoding), [MinHook](https://github.com/TsudaKageyu/minhook),
