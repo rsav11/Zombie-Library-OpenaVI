@@ -1,0 +1,262 @@
+# Builds Zombie library on GitHub: the C++ game plugins (CMake + MSVC), then the .NET app, runs the unit tests and uploads the
+# app as a build artifact, and each game's loader as its own download (GTA V ASI loader: dinput8.dll / version.dll and
+# ZombieLibrary.asi; GTA VI mod loader: xinput1_4.dll for beside larp.exe, which reads the mods folder, loads ASI plugins and
+# adds addon peds and vehicles). The app also comes as a setup (installer/ZombieLibrary.iss). Pushing a tag such as v1.2.0
+# also publishes a GitHub release with the setup, the zipped app, the two zipped loaders and update.json, the feed that
+# installed copies read to update themselves. The secret ZOMBIELIBRARY_UPDATE_KEY and the variable ZOMBIELIBRARY_UPDATE_PUBLIC_KEY
+# sign it (tools/updates/new-update-key.ps1 makes them); without them the app only offers the release page.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -match '^v(\d+\.\d+\.\d+)$') {
+            $version = $Matches[1]
+          } else {
+            $version = "0.0.${{ github.run_number }}"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "ZombieLibrary $version"
+
+      - name: Build game plugins
+        run: |
+          cmake -S plugins -B artifacts/plugins-build -A x64 "-DZOMBIELIBRARY_VERSION=${{ steps.version.outputs.version }}"
+          cmake --build artifacts/plugins-build --config Release
+
+      - name: Test game plugins
+        shell: pwsh
+        run: ./plugins/tests/run.ps1
+
+      - name: Restore
+        run: dotnet restore ZombieLibrary.slnx
+
+      - name: Build
+        run: dotnet build ZombieLibrary.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          # Tests that need game files skip themselves; keep them away from any real settings folder.
+          $env:ZOMBIELIBRARY_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "zombielibrary-data"
+          dotnet test tests/ZombieLibrary.Core.Tests/ZombieLibrary.Core.Tests.csproj -c Release --no-build --logger "trx;LogFileName=tests.trx" --results-directory artifacts/test-results
+
+      - name: Publish app
+        shell: pwsh
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.ZOMBIELIBRARY_UPDATE_PUBLIC_KEY }}
+        run: |
+          $repo = "${{ github.server_url }}/${{ github.repository }}"
+          # Only releases look for updates: a development build would always find the last release newer.
+          $updates = @()
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $updates += "-p:ZombieLibraryUpdateFeed=$repo/releases/latest/download/update.json"
+            if ($env:UPDATE_PUBLIC_KEY) { $updates += "-p:ZombieLibraryUpdatePublicKey=$env:UPDATE_PUBLIC_KEY" }
+          }
+          dotnet publish src/ZombieLibrary.App/ZombieLibrary.App.csproj -c Release -r win-x64 --self-contained true `
+            -o artifacts/publish/ZombieLibrary `
+            -p:ContinuousIntegrationBuild=true `
+            -p:Version=${{ steps.version.outputs.version }} `
+            -p:ZombieLibraryWebsiteUrl=$repo `
+            -p:ZombieLibraryBugReportUrl=$repo/issues `
+            -p:ZombieLibraryFeedbackUrl=$repo/issues @updates
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The command line (zombielibrary.exe) in its own folder: ZombieLibrary.exe already takes the name beside the app.
+          dotnet publish src/ZombieLibrary.Cli/ZombieLibrary.Cli.csproj -c Release -r win-x64 --self-contained true `
+            -o artifacts/publish/ZombieLibrary/cli `
+            -p:PublishSingleFile=true `
+            -p:ContinuousIntegrationBuild=true `
+            -p:Version=${{ steps.version.outputs.version }}
+          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md artifacts/publish/ZombieLibrary/
+          # The GTA VI mod loader (larp plugin), which Zombie library installs beside larp.exe from Edit mode.
+          if (Test-Path artifacts/plugins/gta6-larp/xinput1_4.dll) {
+            New-Item -ItemType Directory -Force artifacts/publish/ZombieLibrary/plugins/gta6-larp | Out-Null
+            Copy-Item artifacts/plugins/gta6-larp/xinput1_4.dll, artifacts/plugins/gta6-larp/ScriptHookVI.dll artifacts/publish/ZombieLibrary/plugins/gta6-larp/
+          }
+
+      - name: Build setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          & $iscc /Qp "/DAppVersion=${{ steps.version.outputs.version }}" "/DWebsiteUrl=${{ github.server_url }}/${{ github.repository }}" `
+            "/DSourceDir=$PWD\artifacts\publish\ZombieLibrary" "/DOutputDir=$PWD\artifacts\setup" installer/ZombieLibrary.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZombieLibrary-${{ steps.version.outputs.version }}-setup
+          path: artifacts/setup/ZombieLibrary-${{ steps.version.outputs.version }}-setup.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZombieLibrary-${{ steps.version.outputs.version }}-win-x64
+          path: artifacts/publish/ZombieLibrary
+          if-no-files-found: error
+
+      - name: Publish CLI
+        shell: pwsh
+        run: |
+          dotnet publish src/ZombieLibrary.Cli/ZombieLibrary.Cli.csproj -c Release -r win-x64 --self-contained true `
+            -o artifacts/publish/ZombieLibrary-CLI `
+            -p:ContinuousIntegrationBuild=true `
+            -p:Version=${{ steps.version.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md artifacts/publish/ZombieLibrary-CLI/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZombieLibrary-CLI-${{ steps.version.outputs.version }}-win-x64
+          path: artifacts/publish/ZombieLibrary-CLI
+          if-no-files-found: error
+
+      - name: Stage the loaders
+        shell: pwsh
+        run: |
+          $gtav = "artifacts/loaders/ZombieLibrary-ASI-Loader-GTAV"
+          $gta6 = "artifacts/loaders/ZombieLibrary-GTA6-Mod-Loader"
+          New-Item -ItemType Directory -Force $gtav, $gta6 | Out-Null
+          Copy-Item artifacts/plugins/gtav/dinput8.dll, artifacts/plugins/gtav/version.dll, artifacts/plugins/gtav/ZombieLibrary.asi $gtav
+          Copy-Item artifacts/plugins/gta6-larp/xinput1_4.dll, artifacts/plugins/gta6-larp/ScriptHookVI.dll $gta6
+          Copy-Item -Recurse artifacts/plugins/ScriptHookVI-SDK $gta6
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $gtav
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $gta6
+          @(
+            "ZombieLibrary ASI loader for GTA V",
+            "",
+            "Copy into the GTA V game folder (beside GTA5.exe / GTA5_Enhanced.exe):",
+            "  GTA V Legacy:   dinput8.dll",
+            "  GTA V Enhanced: version.dll",
+            "Every *.asi in the game folder and in its asi subfolder is loaded; the log is asiloader.log.",
+            "ZombieLibrary.asi (optional) makes the game prefer the archives in the game's ""mods"" folder."
+          ) | Set-Content "$gtav/README.txt"
+          @(
+            "Zombie library mod loader for GTA VI (larp)",
+            "",
+            "Copy xinput1_4.dll and ScriptHookVI.dll beside larp.exe (larp's bin folder).",
+            "In the GTA VI game folder (larp's game_dir):",
+            "  mods\  files here are read in place of the game's own; log: larp's logs\zombielibrary-mods.log",
+            "         Addon peds and vehicles that Zombie library installs there are added to the game as it loads them.",
+            "  asi\   every *.asi here loads once larp has loaded the game; log: larp's logs\zombielibrary-asi.log",
+            "         Plugins written for ScriptHookVI go here too: ScriptHookVI.dll runs their scripts.",
+            "ScriptHookVI-SDK\ has the headers, ScriptHookVI.lib and an example script to start your own from.",
+            "Each folder is optional: without it, that part does nothing."
+          ) | Set-Content "$gta6/README.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZombieLibrary-ASI-Loader-GTAV-${{ steps.version.outputs.version }}
+          path: artifacts/loaders/ZombieLibrary-ASI-Loader-GTAV
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ZombieLibrary-GTA6-Mod-Loader-${{ steps.version.outputs.version }}
+          path: artifacts/loaders/ZombieLibrary-GTA6-Mod-Loader
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: artifacts/test-results
+          if-no-files-found: ignore
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ZombieLibrary-${{ needs.build.outputs.version }}-setup
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ZombieLibrary-${{ needs.build.outputs.version }}-win-x64
+          path: ZombieLibrary
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ZombieLibrary-ASI-Loader-GTAV-${{ needs.build.outputs.version }}
+          path: ZombieLibrary-ASI-Loader-GTAV
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ZombieLibrary-GTA6-Mod-Loader-${{ needs.build.outputs.version }}
+          path: ZombieLibrary-GTA6-Mod-Loader
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ZombieLibrary-CLI-${{ needs.build.outputs.version }}-win-x64
+          path: ZombieLibrary-CLI
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path ZombieLibrary/* -DestinationPath "ZombieLibrary-${{ needs.build.outputs.version }}-win-x64.zip"
+          Compress-Archive -Path ZombieLibrary-CLI/* -DestinationPath "ZombieLibrary-CLI-${{ needs.build.outputs.version }}-win-x64.zip"
+          Compress-Archive -Path ZombieLibrary-ASI-Loader-GTAV/* -DestinationPath "ZombieLibrary-ASI-Loader-GTAV-${{ needs.build.outputs.version }}.zip"
+          Compress-Archive -Path ZombieLibrary-GTA6-Mod-Loader/* -DestinationPath "ZombieLibrary-GTA6-Mod-Loader-${{ needs.build.outputs.version }}.zip"
+
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          sparse-checkout: |
+            docs/release-notes
+            tools/updates
+
+      - name: Write the release feed
+        shell: pwsh
+        env:
+          ZOMBIELIBRARY_UPDATE_KEY: ${{ secrets.ZOMBIELIBRARY_UPDATE_KEY }}
+          ZOMBIELIBRARY_UPDATE_PUBLIC_KEY: ${{ vars.ZOMBIELIBRARY_UPDATE_PUBLIC_KEY }}
+        run: |
+          ./source/tools/updates/write-update-feed.ps1 -Setup "ZombieLibrary-${{ needs.build.outputs.version }}-setup.exe" `
+            -Version "${{ needs.build.outputs.version }}" -Repository "${{ github.server_url }}/${{ github.repository }}" -Out update.json
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          # The notes come from docs/release-notes/<tag>.md when it exists, otherwise from the commits.
+          $notes = "source/docs/release-notes/${{ github.ref_name }}.md"
+          $notesArgs = if (Test-Path $notes) { @('--notes-file', $notes) } else { @('--generate-notes') }
+          gh release create "${{ github.ref_name }}" "ZombieLibrary-${{ needs.build.outputs.version }}-win-x64.zip" "ZombieLibrary-CLI-${{ needs.build.outputs.version }}-win-x64.zip" `
+            "ZombieLibrary-ASI-Loader-GTAV-${{ needs.build.outputs.version }}.zip" "ZombieLibrary-GTA6-Mod-Loader-${{ needs.build.outputs.version }}.zip" `
+            "ZombieLibrary-${{ needs.build.outputs.version }}-setup.exe" update.json `
+            --repo "${{ github.repository }}" --title "ZombieLibrary ${{ needs.build.outputs.version }}" @notesArgs

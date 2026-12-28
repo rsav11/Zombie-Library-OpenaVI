@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ZombieLibrary.App/ZombieLibrary.App.csproj" />
+    <Project Path="src/ZombieLibrary.Cli/ZombieLibrary.Cli.csproj" />
+    <Project Path="src/ZombieLibrary.Core/ZombieLibrary.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZombieLibrary.Core.Tests/ZombieLibrary.Core.Tests.csproj" />
+  </Folder>
+</Solution>

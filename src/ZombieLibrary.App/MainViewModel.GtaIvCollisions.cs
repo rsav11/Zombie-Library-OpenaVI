@@ -1,0 +1,34 @@
+using System.IO;
+using System.Windows;
+using ZombieLibrary.App.Browsing;
+using ZombieLibrary.App.Services;
+using ZombieLibrary.App.Viewers;
+using ZombieLibrary.Core.Formats.Gtav;
+
+namespace ZombieLibrary.App;
+
+public sealed partial class MainViewModel
+{
+    bool TryOpenIvCollision(BrowserNode node)
+    {
+        if (Game?.Kind is not (GameKind.GtaIv or GameKind.Eflc) ||
+            Path.GetExtension(node.Name).ToLowerInvariant() is not (".wbn" or ".wbd"))
+            return false;
+        try
+        {
+            byte[] data = ReadBytes(node) ?? throw new InvalidDataException("Could not read the collision resource.");
+            var window = node.Name.EndsWith(".wbd", StringComparison.OrdinalIgnoreCase)
+                ? new SpatialViewerWindow(node.Name, CollisionBound.LoadGtaIvDictionary(data), settings,
+                    hash => LegacyArchives?.FindPlacementName(hash))
+                : new SpatialViewerWindow(node.Name, CollisionBound.LoadGtaIv(data), settings);
+            window.Owner = Application.Current.MainWindow;
+            window.Show();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
+            UnauthorizedAccessException or NotSupportedException or OverflowException)
+        {
+            ReportOpenFailure(node.Name, error);
+        }
+        return true;
+    }
+}

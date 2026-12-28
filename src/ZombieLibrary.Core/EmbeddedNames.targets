@@ -1,0 +1,77 @@
+<Project>
+
+  <!--
+    Opt-in, local builds only: embeds the user's own name lists in ZombieLibrary.Core, so the app has them even where the Names
+    folder is empty. The lists come from the game's data and must never be shipped, so nothing is embedded unless
+    ZombieLibraryEmbedNames is true, which a public or CI build never sets. Turn it on in the git-ignored ZombieLibrary.local.props
+    beside ZombieLibrary.Core.csproj:
+
+      <Project>
+        <PropertyGroup>
+          <ZombieLibraryEmbedNames>true</ZombieLibraryEmbedNames>
+        </PropertyGroup>
+      </Project>
+
+    or with -p:ZombieLibraryEmbedNames=true. The lists are taken from ZombieLibraryNamesFolder (default %LOCALAPPDATA%\ZombieLibrary\Names),
+    only those that exist, gzipped into obj and embedded as ZombieLibrary.Names.<file name>.gz. At run time a list is read from
+    the user's file first, then the embedded copy (see NameLists.cs).
+  -->
+
+  <PropertyGroup>
+    <ZombieLibraryEmbedNames Condition="'$(ZombieLibraryEmbedNames)' == ''">false</ZombieLibraryEmbedNames>
+    <ZombieLibraryNamesFolder Condition="'$(ZombieLibraryNamesFolder)' == ''">$(LOCALAPPDATA)\ZombieLibrary\Names</ZombieLibraryNamesFolder>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ZombieLibraryGZipNameLists" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll"
+             Condition="'$(ZombieLibraryEmbedNames)' == 'true'">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputFolder ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(OutputFolder);
+        foreach (var file in Files)
+        {
+            string target = Path.Combine(OutputFolder, Path.GetFileName(file.ItemSpec) + ".gz");
+            string temporary = target + ".partial";
+            using (var input = new FileStream(file.ItemSpec, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var output = File.Create(temporary))
+            using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
+                input.CopyTo(gzip);
+            if (File.Exists(target))
+                File.Delete(target);
+            File.Move(temporary, target);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_ZombieLibraryFindNameLists" Condition="'$(ZombieLibraryEmbedNames)' == 'true'">
+    <PropertyGroup>
+      <_ZombieLibraryNamesOutput>$(IntermediateOutputPath)names\</_ZombieLibraryNamesOutput>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ZombieLibraryNameList Include="$(ZombieLibraryNamesFolder)\gta6-paths.txt;$(ZombieLibraryNamesFolder)\gta6-bones.txt;$(ZombieLibraryNamesFolder)\gta6-script-builtins-exe.tsv;$(ZombieLibraryNamesFolder)\gta6-script-builtins.tsv;$(ZombieLibraryNamesFolder)\gta6-script-natives.tsv;$(ZombieLibraryNamesFolder)\gta6-script-modules.txt" />
+      <_ZombieLibraryNameList Remove="@(_ZombieLibraryNameList)" Condition="!Exists('%(FullPath)')" />
+      <_ZombieLibraryNameListGz Include="@(_ZombieLibraryNameList->'$(_ZombieLibraryNamesOutput)%(Filename)%(Extension).gz')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ZombieLibraryCompressNameLists" DependsOnTargets="_ZombieLibraryFindNameLists" Condition="'$(ZombieLibraryEmbedNames)' == 'true'"
+          Inputs="@(_ZombieLibraryNameList)" Outputs="@(_ZombieLibraryNameListGz)">
+    <ZombieLibraryGZipNameLists Files="@(_ZombieLibraryNameList)" OutputFolder="$(_ZombieLibraryNamesOutput)" />
+  </Target>
+
+  <Target Name="ZombieLibraryEmbedNameLists" BeforeTargets="PrepareForBuild" DependsOnTargets="_ZombieLibraryCompressNameLists"
+          Condition="'$(ZombieLibraryEmbedNames)' == 'true'">
+    <ItemGroup>
+      <EmbeddedResource Include="@(_ZombieLibraryNameListGz)" LogicalName="ZombieLibrary.Names.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+      <FileWrites Include="@(_ZombieLibraryNameListGz)" />
+    </ItemGroup>
+    <Message Importance="high" Text="ZombieLibrary: embedding the local name lists @(_ZombieLibraryNameList->'%(Filename)%(Extension)', ', ') (ZombieLibraryEmbedNames is on; never ship this build)." />
+  </Target>
+
+</Project>

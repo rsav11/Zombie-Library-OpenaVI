@@ -1,0 +1,62 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using ZombieLibrary.App.Browsing;
+using ZombieLibrary.Core.Archives.Rpf7;
+using ZombieLibrary.Core.Formats.Gtav;
+using ZombieLibrary.Core.Imaging;
+
+namespace ZombieLibrary.App;
+
+public sealed partial class MainViewModel
+{
+    bool TryOpenXenonTextureDictionary(BrowserNode node)
+    {
+        if (!IsXenonTextureDictionary(node))
+            return false;
+        try
+        {
+            var textures = ReadXenonTextures(node);
+            new Viewers.TextureViewerWindow(node.Name, textures.Dictionary, null, settings,
+                readOnlyGame: "GTA V Xbox 360", issues: textures.Issues)
+                { Owner = Application.Current.MainWindow }.Show();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or OverflowException)
+        {
+            ReportOpenFailure(node.Name, error);
+        }
+        return true;
+    }
+
+    bool TryPreviewXenonTextureDictionary(BrowserNode node, string summary)
+    {
+        if (node.Size is not < 64 * 1024 * 1024 || !IsXenonTextureDictionary(node))
+            return false;
+        var textures = ReadXenonTextures(node);
+        if (textures.Dictionary.Textures.FirstOrDefault() is { } first)
+        {
+            var thumb = BcDecoder.DecodeThumbnail(first, 256, 256);
+            var bitmap = BitmapSource.Create(thumb.Width, thumb.Height, 96, 96, PixelFormats.Bgra32,
+                null, thumb.Bgra, thumb.Width * 4);
+            bitmap.Freeze();
+            PreviewImage = bitmap;
+        }
+        PreviewText = summary + $"\n\n{textures.Dictionary.Textures.Count:N0} textures\n" +
+            string.Join('\n', textures.Dictionary.Textures.Select(texture => $"{texture.Name}  {texture.Width}×{texture.Height}  {texture.Format}  {texture.Levels} mip levels"));
+        if (textures.Issues.Count > 0)
+            PreviewText += $"\n\n{textures.Issues.Count:N0} textures reported issues";
+        return true;
+    }
+
+    XenonTextureDictionary ReadXenonTextures(BrowserNode node) => XenonTextureDictionary.Load(ReadBytes(node)
+        ?? throw new InvalidDataException("The Xbox 360 texture dictionary data is unavailable."));
+
+    static bool IsXenonTextureDictionary(BrowserNode node) => node switch
+    {
+        DiskFileNode => node.Name.EndsWith(".xtd", StringComparison.OrdinalIgnoreCase),
+        ArchiveFileNode file when node.Name.EndsWith(".xtd", StringComparison.OrdinalIgnoreCase) ||
+            node.Name.EndsWith(".ytd", StringComparison.OrdinalIgnoreCase) => file.Owner.Archive.Platform == Rpf7Platform.Xbox360,
+        _ => false,
+    };
+}

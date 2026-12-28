@@ -1,0 +1,34 @@
+using System.IO;
+using System.Windows;
+using ZombieLibrary.App.Browsing;
+using ZombieLibrary.App.Services;
+using ZombieLibrary.App.Viewers;
+using ZombieLibrary.Core.Formats.Meta;
+
+namespace ZombieLibrary.App;
+
+public sealed partial class MainViewModel
+{
+    static bool IsMaxPayneCutsceneName(string name) => Path.GetExtension(name).Equals(".cut", StringComparison.OrdinalIgnoreCase);
+
+    bool TryOpenMaxPayneCutscene(BrowserNode node, bool edit)
+    {
+        if (node is not (DiskFileNode or LegacyArchiveFileNode) || LegacySessionFor(node)?.Kind != GameKind.MaxPayne3 ||
+            !IsMaxPayneCutsceneName(node.Name))
+            return false;
+
+        try
+        {
+            byte[] data = ReadBytes(node) ?? throw new InvalidDataException("Could not read the cutscene definition.");
+            var viewer = TextViewerWindow.CreateMaxPayneCutsceneViewer(settings, node.Name, data, RbfFile.ToXml(data),
+                SaveBackFor(node), edit ? CanEditFor(node) : static () => false);
+            viewer.Owner = Application.Current.MainWindow;
+            viewer.Show();
+        }
+        catch (Exception error) when (IsOpenFormatsFileError(error))
+        {
+            ReportOpenFailure(node.Name, error);
+        }
+        return true;
+    }
+}

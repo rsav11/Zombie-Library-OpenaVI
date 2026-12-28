@@ -1,0 +1,64 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Zombie library logo: the executable's icon, which every window shows by default. -->
+  <PropertyGroup>
+    <ApplicationIcon>Assets\App.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\App.ico;Assets\Logo.png;Assets\Games\*.png" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <ProjectReference Include="..\ZombieLibrary.Core\ZombieLibrary.Core.csproj" />
+    <EmbeddedResource Include="Localization\*.json" LogicalName="ZombieLibrary.Localization.%(Filename)%(Extension)" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\licenses\PCRE.NET.md" Link="docs\licenses\PCRE.NET.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ZombieLibraryUpdateFeed)' != ''">
+    <AssemblyMetadata Include="ZombieLibraryUpdateFeed" Value="$(ZombieLibraryUpdateFeed)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ZombieLibraryUpdatePublicKey)' != ''">
+    <AssemblyMetadata Include="ZombieLibraryUpdatePublicKey" Value="$(ZombieLibraryUpdatePublicKey)" />
+  </ItemGroup>
+
+  <!-- The project's web pages (Help menu and application error window), all in this one place. Each is empty until the
+       project publishes it: set it here or with dotnet build -p:ZombieLibraryWebsiteUrl=https://... A command or link whose
+       address is empty is hidden. Services/ProjectLinks.cs reads them. -->
+  <PropertyGroup>
+    <ZombieLibraryWebsiteUrl Condition="'$(ZombieLibraryWebsiteUrl)' == ''"></ZombieLibraryWebsiteUrl>
+    <ZombieLibraryFeedbackUrl Condition="'$(ZombieLibraryFeedbackUrl)' == ''"></ZombieLibraryFeedbackUrl>
+    <ZombieLibraryBugReportUrl Condition="'$(ZombieLibraryBugReportUrl)' == ''"></ZombieLibraryBugReportUrl>
+    <ZombieLibraryCommunityUrl Condition="'$(ZombieLibraryCommunityUrl)' == ''"></ZombieLibraryCommunityUrl>
+    <ZombieLibraryDiscussionUrl Condition="'$(ZombieLibraryDiscussionUrl)' == ''"></ZombieLibraryDiscussionUrl>
+    <ZombieLibrarySupportUrl Condition="'$(ZombieLibrarySupportUrl)' == ''"></ZombieLibrarySupportUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ZombieLibraryWebsiteUrl" Value="$(ZombieLibraryWebsiteUrl)" Condition="'$(ZombieLibraryWebsiteUrl)' != ''" />
+    <AssemblyMetadata Include="ZombieLibraryFeedbackUrl" Value="$(ZombieLibraryFeedbackUrl)" Condition="'$(ZombieLibraryFeedbackUrl)' != ''" />
+    <AssemblyMetadata Include="ZombieLibraryBugReportUrl" Value="$(ZombieLibraryBugReportUrl)" Condition="'$(ZombieLibraryBugReportUrl)' != ''" />
+    <AssemblyMetadata Include="ZombieLibraryCommunityUrl" Value="$(ZombieLibraryCommunityUrl)" Condition="'$(ZombieLibraryCommunityUrl)' != ''" />
+    <AssemblyMetadata Include="ZombieLibraryDiscussionUrl" Value="$(ZombieLibraryDiscussionUrl)" Condition="'$(ZombieLibraryDiscussionUrl)' != ''" />
+    <AssemblyMetadata Include="ZombieLibrarySupportUrl" Value="$(ZombieLibrarySupportUrl)" Condition="'$(ZombieLibrarySupportUrl)' != ''" />
+  </ItemGroup>
+
+  <!-- Game plugins built from plugins/ (CMake); installed into the game by the ASI Manager. -->
+  <ItemGroup>
+    <None Include="..\..\artifacts\plugins\gtav\*.dll;..\..\artifacts\plugins\gtav\*.asi" Link="plugins\gtav\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <!-- GTA VI's mods plugin for larp (xinput1_4.dll), installed beside larp.exe from the mods banner. -->
+    <None Include="..\..\artifacts\plugins\gta6-larp\*.dll" Link="plugins\gta6-larp\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Methods with loops (reading archive tables, hashing names) start fully optimized: the first archive opened
+         lists about a third faster, and startup is no slower. -->
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,40 @@
+using System.IO;
+using System.Windows;
+using ZombieLibrary.App.Browsing;
+using ZombieLibrary.App.Services;
+using ZombieLibrary.App.Viewers;
+using ZombieLibrary.Core.Formats.GtaIv;
+
+namespace ZombieLibrary.App;
+
+public sealed partial class MainViewModel
+{
+    bool TryOpenIvParticleEffects(BrowserNode node)
+    {
+        if (!node.Name.EndsWith(".wpfl", StringComparison.OrdinalIgnoreCase) ||
+            LegacySessionFor(node) is not { Kind: GameKind.GtaIv or GameKind.Eflc } session)
+            return false;
+        try
+        {
+            byte[] bytes = ReadBytes(node) ?? throw new InvalidDataException("The particle effects resource is unavailable.");
+            var file = GtaIvParticleEffectsFile.Load(bytes, session.FindPlacementName);
+            Window viewer;
+            if (file.Models.Count == 0 && file.Textures is { Textures.Count: > 0 } textures)
+                viewer = new TextureViewerWindow(node.Name, textures, null, settings, readOnlyGame: "GTA IV particle effects", issues: file.Issues);
+            else
+            {
+                var models = new ModelViewerWindow(node.Name, file, bytes, settings);
+                models.ConfigureIvTextureLoading(session.GameFolder, session);
+                viewer = models;
+            }
+            viewer.Owner = Application.Current.MainWindow;
+            viewer.Show();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
+            UnauthorizedAccessException or NotSupportedException or OverflowException)
+        {
+            ReportOpenFailure(node.Name, error);
+        }
+        return true;
+    }
+}
